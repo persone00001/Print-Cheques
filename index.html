@@ -1,0 +1,1086 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Print Cheques Algeria - طباعة الشيكات</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <style>
+        @media print {
+            .no-print {
+                display: none !important;
+            }
+            .print-area {
+                margin: 0;
+                padding: 0;
+                width: 100%;
+                background: transparent !important;
+                box-shadow: none !important;
+            }
+            body {
+                background: white !important;
+                margin: 0;
+                padding: 0;
+            }
+            .cheque-container {
+                box-shadow: none !important;
+                border-radius: 0 !important;
+            }
+            .cheque-field {
+                border: none !important;
+                background: transparent !important;
+                padding: 0 !important;
+                outline: none !important;
+                box-shadow: none !important;
+                resize: none !important;
+            }
+            .cheque-field.edit-mode {
+                border: none !important;
+                background: transparent !important;
+            }
+            .cheque-field::placeholder {
+                color: transparent !important;
+            }
+            .resize-handle {
+                display: none !important;
+            }
+            .crossing-overlay.edit-mode {
+                border: none !important;
+            }
+            /* Hide scrollbars and sliders */
+            ::-webkit-scrollbar {
+                display: none !important;
+            }
+            * {
+                scrollbar-width: none !important;
+            }
+        }
+        
+        .cheque-field {
+            position: absolute;
+            background: transparent !important;
+            border: 1px solid transparent;
+            font-family: 'Courier New', monospace;
+            font-weight: bold;
+            color: #000;
+            outline: none;
+            padding: 2px 4px;
+            border-radius: 2px;
+        }
+        
+        .cheque-field:focus {
+            background: transparent !important;
+            border-color: #10b981;
+        }
+        
+        .cheque-field::placeholder {
+            color: #888;
+            font-weight: normal;
+            font-size: 11px;
+        }
+        
+        .cheque-field.edit-mode {
+            border: 2px dashed #4f46e5 !important;
+            background: rgba(79, 70, 229, 0.1) !important;
+            cursor: move !important;
+        }
+        
+        .cheque-field:not(.edit-mode) {
+            background: transparent !important;
+        }
+        
+        .cheque-container {
+            position: relative;
+            display: inline-block;
+        }
+        
+        .cheque-image {
+            max-width: 100%;
+            height: auto;
+            display: block;
+        }
+        
+        .bank-card {
+            transition: all 0.3s ease;
+            cursor: pointer;
+        }
+        
+        .bank-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        }
+        
+        .bank-card.selected {
+            border-color: #10b981 !important;
+            background: #ecfdf5 !important;
+        }
+        
+        .upload-zone {
+            border: 3px dashed #cbd5e1;
+            transition: all 0.3s ease;
+        }
+        
+        .upload-zone:hover, .upload-zone.dragover {
+            border-color: #10b981;
+            background: #ecfdf5;
+        }
+        
+        .saved-cheque-card {
+            transition: all 0.3s ease;
+        }
+        
+        .saved-cheque-card:hover {
+            transform: scale(1.02);
+            box-shadow: 0 8px 20px rgba(0,0,0,0.15);
+        }
+        
+        .resize-handle {
+            position: absolute;
+            width: 10px;
+            height: 10px;
+            background: #4f46e5;
+            border-radius: 50%;
+            cursor: se-resize;
+            right: -5px;
+            bottom: -5px;
+            display: none;
+        }
+        
+        .cheque-field.edit-mode .resize-handle {
+            display: block;
+        }
+
+        .tab-btn.active {
+            background: #10b981;
+            color: white;
+        }
+        
+        .crossing-overlay {
+            position: absolute;
+            pointer-events: none;
+            z-index: 10;
+        }
+        
+        .crossing-overlay.edit-mode {
+            pointer-events: auto;
+            cursor: move;
+            border: 2px dashed #4f46e5;
+        }
+        
+        @media print {
+            .crossing-overlay {
+                border: none !important;
+            }
+            .crossing-overlay.edit-mode {
+                border: none !important;
+                background: transparent !important;
+            }
+            .crossing-overlay.hidden {
+                display: none !important;
+            }
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-green-50 to-emerald-100 min-h-screen">
+    <!-- Header -->
+    <header class="no-print bg-white shadow-lg sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 py-4">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-3">
+                    <div class="bg-emerald-600 p-2 rounded-lg">
+                        <svg class="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                        </svg>
+                    </div>
+                    <div>
+                        <h1 class="text-2xl font-bold text-gray-800">Print Cheques Algeria</h1>
+                        <p class="text-sm text-gray-500">طباعة الشيكات الجزائرية</p>
+                    </div>
+                </div>
+                <div class="flex items-center space-x-3">
+                    <button onclick="saveChequeTemplate()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg font-semibold flex items-center space-x-2 transition-all">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"></path>
+                        </svg>
+                        <span>Save Template</span>
+                    </button>
+                    <button onclick="window.print()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-2 rounded-lg font-semibold flex items-center space-x-2 transition-all transform hover:scale-105 shadow-lg">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path>
+                        </svg>
+                        <span>Print / طباعة</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 py-6">
+        <div class="grid lg:grid-cols-3 gap-6">
+            <!-- Left Panel - Form -->
+            <div class="no-print lg:col-span-1 space-y-4">
+                <!-- Tabs -->
+                <div class="bg-white rounded-xl shadow-lg overflow-hidden">
+                    <div class="flex border-b">
+                        <button onclick="switchTab('upload')" id="tab-upload" class="tab-btn active flex-1 py-3 px-4 font-semibold text-sm transition-all">
+                            📤 Upload Cheque
+                        </button>
+                        <button onclick="switchTab('saved')" id="tab-saved" class="tab-btn flex-1 py-3 px-4 font-semibold text-sm transition-all text-gray-600 hover:bg-gray-50">
+                            💾 Saved Templates
+                        </button>
+                    </div>
+                    
+                    <!-- Upload Tab -->
+                    <div id="panel-upload" class="p-4">
+                        <div id="uploadZone" class="upload-zone rounded-xl p-8 text-center cursor-pointer" onclick="document.getElementById('chequeFileInput').click()">
+                            <input type="file" id="chequeFileInput" accept="image/*,.pdf" class="hidden" onchange="handleFileUpload(event)">
+                            <div class="space-y-3">
+                                <div class="w-16 h-16 mx-auto bg-emerald-100 rounded-full flex items-center justify-center">
+                                    <svg class="w-8 h-8 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path>
+                                    </svg>
+                                </div>
+                                <div>
+                                    <p class="text-lg font-semibold text-gray-700">Upload Your Scanned Cheque</p>
+                                    <p class="text-sm text-gray-500">ارفع صورة الشيك الممسوح</p>
+                                </div>
+                                <p class="text-xs text-gray-400">Supports: JPG, PNG, PDF</p>
+                                <div class="inline-block bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm font-semibold">
+                                    Choose File / اختر ملف
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- Quick Banks -->
+                        <div class="mt-4">
+                            <p class="text-sm font-medium text-gray-600 mb-2">Or select a bank template:</p>
+                            <div class="grid grid-cols-3 gap-2">
+                                <div class="bank-card p-2 rounded-lg border-2 border-gray-200 text-center text-xs" onclick="selectBank('bna')">
+                                    <div class="font-bold text-gray-800">BNA</div>
+                                </div>
+                                <div class="bank-card p-2 rounded-lg border-2 border-gray-200 text-center text-xs" onclick="selectBank('bea')">
+                                    <div class="font-bold text-gray-800">BEA</div>
+                                </div>
+                                <div class="bank-card p-2 rounded-lg border-2 border-gray-200 text-center text-xs" onclick="selectBank('cpa')">
+                                    <div class="font-bold text-gray-800">CPA</div>
+                                </div>
+                                <div class="bank-card p-2 rounded-lg border-2 border-gray-200 text-center text-xs" onclick="selectBank('badr')">
+                                    <div class="font-bold text-gray-800">BADR</div>
+                                </div>
+                                <div class="bank-card p-2 rounded-lg border-2 border-gray-200 text-center text-xs" onclick="selectBank('bdl')">
+                                    <div class="font-bold text-gray-800">BDL</div>
+                                </div>
+                                <div class="bank-card p-2 rounded-lg border-2 border-gray-200 text-center text-xs" onclick="selectBank('cnep')">
+                                    <div class="font-bold text-gray-800">CNEP</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Saved Templates Tab -->
+                    <div id="panel-saved" class="p-4 hidden">
+                        <div id="savedTemplatesList" class="space-y-2">
+                            <p class="text-center text-gray-500 py-8">No saved templates yet</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Payment Details Form -->
+                <div class="bg-white rounded-xl shadow-lg p-4">
+                    <h3 class="font-bold text-gray-800 mb-4 flex items-center">
+                        <svg class="w-5 h-5 mr-2 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
+                        </svg>
+                        Payment Details / تفاصيل الدفع
+                    </h3>
+                    
+                    <div class="space-y-3">
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-medium text-gray-600 mb-1">Place / المكان</label>
+                                <input type="text" id="place" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 focus:border-transparent" placeholder="Algiers">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-gray-600 mb-1">Date / التاريخ</label>
+                                <input type="date" id="chequeDate" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 focus:border-transparent">
+                            </div>
+                        </div>
+                        
+                        <div>
+                            <label class="block text-xs font-medium text-gray-600 mb-1">Pay To / ادفعوا لأمر</label>
+                            <input type="text" id="payTo" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 focus:border-transparent" placeholder="Beneficiary name">
+                        </div>
+                        
+                        <div>
+                            <label class="block text-xs font-medium text-gray-600 mb-1">Amount (DZD) / المبلغ</label>
+                            <input type="number" id="amount" step="0.01" min="0" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 focus:border-transparent" placeholder="0.00">
+                        </div>
+                        
+                        <div>
+                            <label class="block text-xs font-medium text-gray-600 mb-1">Amount in Words (FR) / المبلغ بالحروف</label>
+                            <textarea id="amountWordsFr" rows="2" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 focus:border-transparent" placeholder="Auto-generated"></textarea>
+                        </div>
+                        
+                        <div>
+                            <div class="flex items-center justify-between mb-1">
+                                <label class="block text-xs font-medium text-gray-600">Amount in Words (AR) / المبلغ بالحروف عربي</label>
+                                <label class="flex items-center space-x-1 cursor-pointer">
+                                    <input type="checkbox" id="enableArabicAmount" checked class="rounded text-emerald-600 w-4 h-4" onchange="toggleArabicAmount()">
+                                    <span class="text-xs text-gray-500">Enable / تفعيل</span>
+                                </label>
+                            </div>
+                            <textarea id="amountWordsAr" rows="2" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 focus:border-transparent" placeholder="تلقائي" dir="rtl"></textarea>
+                        </div>
+                        
+                        <div>
+                            <label class="block text-xs font-medium text-gray-600 mb-1">Numéro du chèque / رقم الشيك (7 chiffres)</label>
+                            <input type="text" id="chequeNumber" maxlength="7" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 focus:border-transparent font-mono tracking-widest text-lg" placeholder="0000000" style="letter-spacing: 0.3em;">
+                        </div>
+                        
+                        <!-- Crossing / Barrement -->
+                        <div class="bg-gray-50 rounded-lg p-3">
+                            <label class="block text-xs font-medium text-gray-600 mb-2">Barrement / التسطير (Crossing)</label>
+                            <div class="space-y-2">
+                                <label class="flex items-center space-x-2 cursor-pointer">
+                                    <input type="radio" name="crossing" id="crossing_none" value="none" checked class="text-emerald-600" onchange="updateCrossing()">
+                                    <span class="text-sm">Aucun / بدون (No crossing)</span>
+                                </label>
+                                <label class="flex items-center space-x-2 cursor-pointer">
+                                    <input type="radio" name="crossing" id="crossing_general" value="general" class="text-emerald-600" onchange="updateCrossing()">
+                                    <span class="text-sm">Barrement général / تسطير عام (General crossing)</span>
+                                </label>
+                                <label class="flex items-center space-x-2 cursor-pointer">
+                                    <input type="radio" name="crossing" id="crossing_special" value="special" class="text-emerald-600" onchange="updateCrossing()">
+                                    <span class="text-sm">Barrement spécial / تسطير خاص (Special crossing)</span>
+                                </label>
+                            </div>
+                            <div id="specialBankDiv" class="mt-2 hidden">
+                                <input type="text" id="specialBankName" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 focus:border-transparent" placeholder="Bank name / اسم البنك" onchange="updateCrossing()">
+                            </div>
+                            <!-- Rotation Control -->
+                            <div id="rotationDiv" class="mt-3 hidden">
+                                <label class="block text-xs font-medium text-gray-600 mb-1">Rotation / الدوران: <span id="rotationValue">0</span>°</label>
+                                <input type="range" id="crossingRotation" min="-90" max="90" value="0" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer" onchange="updateCrossingRotation()" oninput="updateCrossingRotation()">
+                                <div class="flex justify-between text-xs text-gray-400 mt-1">
+                                    <span>-90°</span>
+                                    <span>0°</span>
+                                    <span>+90°</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Field Position Controls -->
+                <div class="bg-white rounded-xl shadow-lg p-4">
+                    <div class="flex items-center justify-between mb-3">
+                        <h3 class="font-bold text-gray-800 text-sm">⚙️ Adjust Field Positions</h3>
+                        <button type="button" onclick="togglePositionMode()" id="positionModeBtn" class="text-xs bg-yellow-100 hover:bg-yellow-200 text-yellow-800 px-3 py-1.5 rounded-lg font-semibold transition-all">
+                            Enable Edit Mode
+                        </button>
+                    </div>
+                    <p class="text-xs text-gray-500 mb-3">Drag fields to match your cheque layout</p>
+                    
+                    <!-- Field visibility toggles -->
+                    <div class="grid grid-cols-2 gap-2 text-xs">
+                        <label class="flex items-center space-x-2 cursor-pointer">
+                            <input type="checkbox" id="show_place" checked class="rounded text-emerald-600" onchange="toggleFieldVisibility('place')">
+                            <span>Place / المكان</span>
+                        </label>
+                        <label class="flex items-center space-x-2 cursor-pointer">
+                            <input type="checkbox" id="show_date" checked class="rounded text-emerald-600" onchange="toggleFieldVisibility('date')">
+                            <span>Date / التاريخ</span>
+                        </label>
+                        <label class="flex items-center space-x-2 cursor-pointer">
+                            <input type="checkbox" id="show_chequeNumber" checked class="rounded text-emerald-600" onchange="toggleFieldVisibility('chequeNumber')">
+                            <span>N° Chèque / رقم</span>
+                        </label>
+                        <label class="flex items-center space-x-2 cursor-pointer">
+                            <input type="checkbox" id="show_payTo" checked class="rounded text-emerald-600" onchange="toggleFieldVisibility('payTo')">
+                            <span>Pay To / المستفيد</span>
+                        </label>
+                        <label class="flex items-center space-x-2 cursor-pointer">
+                            <input type="checkbox" id="show_amount" checked class="rounded text-emerald-600" onchange="toggleFieldVisibility('amount')">
+                            <span>Amount / المبلغ</span>
+                        </label>
+                        <label class="flex items-center space-x-2 cursor-pointer">
+                            <input type="checkbox" id="show_amountWordsFr" checked class="rounded text-emerald-600" onchange="toggleFieldVisibility('amountWordsFr')">
+                            <span>Words (FR)</span>
+                        </label>
+                        <label class="flex items-center space-x-2 cursor-pointer">
+                            <input type="checkbox" id="show_amountWordsAr" checked class="rounded text-emerald-600" onchange="toggleFieldVisibility('amountWordsAr')">
+                            <span>Words (AR)</span>
+                        </label>
+                        <label class="flex items-center space-x-2 cursor-pointer">
+                            <input type="checkbox" id="show_crossing" checked class="rounded text-emerald-600" onchange="toggleFieldVisibility('crossing')">
+                            <span>Crossing / التسطير</span>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Actions -->
+                <div class="flex space-x-3">
+                    <button type="button" onclick="clearForm()" class="flex-1 bg-gray-200 hover:bg-gray-300 text-gray-700 py-3 rounded-xl font-semibold transition-colors">
+                        Clear / مسح
+                    </button>
+                    <button type="button" onclick="window.print()" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white py-3 rounded-xl font-semibold transition-colors shadow-lg">
+                        Print / طباعة
+                    </button>
+                </div>
+            </div>
+
+            <!-- Right Panel - Cheque Preview -->
+            <div class="lg:col-span-2">
+                <div class="no-print flex items-center justify-between mb-4">
+                    <h2 class="text-xl font-bold text-gray-800 flex items-center">
+                        <svg class="w-6 h-6 mr-2 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>
+                        </svg>
+                        Cheque Preview / معاينة الشيك
+                    </h2>
+                    <div id="zoomControls" class="flex items-center space-x-2">
+                        <button onclick="zoomCheque(-0.1)" class="p-2 bg-gray-200 rounded-lg hover:bg-gray-300">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 12H4"></path></svg>
+                        </button>
+                        <span id="zoomLevel" class="text-sm font-medium">100%</span>
+                        <button onclick="zoomCheque(0.1)" class="p-2 bg-gray-200 rounded-lg hover:bg-gray-300">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                        </button>
+                    </div>
+                </div>
+                
+                <div class="print-area bg-white rounded-2xl shadow-2xl p-4 overflow-auto">
+                    <div id="chequeContainer" class="cheque-container mx-auto" style="transform-origin: top left;">
+                        <!-- Placeholder -->
+                        <div id="chequeplaceholder" class="flex items-center justify-center h-80 bg-gradient-to-br from-gray-50 to-gray-100 border-2 border-dashed border-gray-300 rounded-xl">
+                            <div class="text-center text-gray-500 p-8">
+                                <div class="w-20 h-20 mx-auto mb-4 bg-gray-200 rounded-full flex items-center justify-center">
+                                    <svg class="w-10 h-10 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+                                    </svg>
+                                </div>
+                                <p class="text-lg font-semibold mb-1">Upload your scanned cheque</p>
+                                <p class="text-sm text-gray-400">ارفع صورة الشيك الممسوح ضوئيًا</p>
+                                <p class="text-xs text-gray-400 mt-2">PDF, JPG, PNG supported</p>
+                            </div>
+                        </div>
+                        
+                        <!-- Cheque Preview Area -->
+                        <div id="chequePreview" class="relative hidden">
+                            <img id="chequeImage" src="" alt="Cheque" class="cheque-image w-full rounded-lg">
+                            
+                            <!-- Overlay Fields -->
+                            <input type="text" id="field_place" class="cheque-field" data-field="place" placeholder="المكان" style="top: 12%; left: 15%; width: 20%; font-size: 14px;">
+                            <input type="text" id="field_date" class="cheque-field" data-field="date" placeholder="التاريخ" style="top: 12%; right: 8%; width: 20%; font-size: 14px; text-align: center;">
+                            <input type="text" id="field_chequeNumber" class="cheque-field" data-field="chequeNumber" placeholder="N° Chèque" maxlength="7" style="top: 5%; right: 3%; width: 20%; font-size: 16px; text-align: center; font-family: 'Courier New', monospace; letter-spacing: 0.3em; font-weight: bold;">
+                            <input type="text" id="field_payTo" class="cheque-field" data-field="payTo" placeholder="ادفعوا لأمر" style="top: 30%; left: 20%; width: 55%; font-size: 15px;">
+                            <input type="text" id="field_amount" class="cheque-field" data-field="amount" placeholder="المبلغ" style="top: 30%; right: 5%; width: 15%; font-size: 16px; text-align: center; font-weight: bold;">
+                            <textarea id="field_amountWordsFr" class="cheque-field" data-field="amountWordsFr" placeholder="المبلغ بالحروف (فرنسي)" style="top: 42%; left: 8%; width: 84%; height: 10%; font-size: 12px; resize: none;"></textarea>
+                            <textarea id="field_amountWordsAr" class="cheque-field" data-field="amountWordsAr" placeholder="المبلغ بالحروف (عربي)" style="top: 54%; left: 8%; width: 84%; height: 10%; font-size: 12px; resize: none; text-align: right;" dir="rtl"></textarea>
+                            
+                            <!-- Crossing / Barrement overlay -->
+                            <div id="crossingOverlay" class="crossing-overlay absolute hidden" style="top: 5%; left: 3%; width: 25%; height: 20%; transform-origin: center center;">
+                                <svg width="100%" height="100%" viewBox="0 0 100 60">
+                                    <line x1="5" y1="5" x2="95" y2="5" stroke="#000" stroke-width="2"/>
+                                    <line x1="5" y1="55" x2="95" y2="55" stroke="#000" stroke-width="2"/>
+                                    <text id="crossingText" x="50" y="35" text-anchor="middle" font-size="10" font-weight="bold" fill="#000"></text>
+                                </svg>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tips -->
+                <div class="no-print mt-4 bg-amber-50 border border-amber-200 rounded-xl p-4">
+                    <h3 class="font-semibold text-amber-800 flex items-center mb-2 text-sm">
+                        <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"></path>
+                        </svg>
+                        How to Use / كيفية الاستخدام
+                    </h3>
+                    <ol class="text-xs text-amber-700 space-y-1 list-decimal list-inside">
+                        <li>Upload your scanned cheque (PDF or image) / ارفع الشيك الممسوح</li>
+                        <li>Enable "Edit Mode" to drag fields to correct positions / فعّل وضع التعديل لتحريك الحقول</li>
+                        <li>Fill in the payment details on the left / املأ تفاصيل الدفع</li>
+                        <li>Save the template for future use / احفظ القالب للاستخدام المستقبلي</li>
+                        <li>Print on blank cheque paper / اطبع على ورق الشيك الفارغ</li>
+                    </ol>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="no-print bg-white border-t mt-8 py-4">
+        <div class="max-w-7xl mx-auto px-4 text-center text-gray-500 text-sm">
+            <p>© 2024 Print Cheques Algeria / طباعة الشيكات الجزائرية</p>
+        </div>
+    </footer>
+
+    <script>
+        // Initialize PDF.js worker
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+        // State
+        let positionMode = false;
+        let currentZoom = 1;
+        let savedTemplates = JSON.parse(localStorage.getItem('chequeTemplates') || '[]');
+        let currentChequeImage = null;
+        let fieldPositions = {};
+
+        // Algerian Banks
+        const banks = {
+            bna: { name: 'BNA - Banque Nationale d\'Algérie', color: '#1e3a5f' },
+            bea: { name: 'BEA - Banque Extérieure d\'Algérie', color: '#0066b3' },
+            cpa: { name: 'CPA - Crédit Populaire d\'Algérie', color: '#e31837' },
+            badr: { name: 'BADR - Banque de l\'Agriculture', color: '#2e7d32' },
+            bdl: { name: 'BDL - Banque de Développement Local', color: '#00843d' },
+            cnep: { name: 'CNEP Banque', color: '#ff6f00' }
+        };
+
+        // Initialize
+        function init() {
+            document.getElementById('chequeDate').valueAsDate = new Date();
+            setupEventListeners();
+            setupDragAndDrop();
+            renderSavedTemplates();
+        }
+
+        // Switch tabs
+        function switchTab(tab) {
+            document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+            document.querySelectorAll('[id^="panel-"]').forEach(panel => panel.classList.add('hidden'));
+            
+            document.getElementById(`tab-${tab}`).classList.add('active');
+            document.getElementById(`panel-${tab}`).classList.remove('hidden');
+        }
+
+        // Handle file upload (Image or PDF)
+        function handleFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            if (file.type === 'application/pdf') {
+                handlePDFUpload(file);
+            } else if (file.type.startsWith('image/')) {
+                handleImageUpload(file);
+            } else {
+                alert('Please upload a PDF or image file');
+            }
+        }
+
+        // Handle PDF upload
+        async function handlePDFUpload(file) {
+            try {
+                const arrayBuffer = await file.arrayBuffer();
+                const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+                const page = await pdf.getPage(1);
+                
+                const scale = 2;
+                const viewport = page.getViewport({ scale });
+                
+                const canvas = document.createElement('canvas');
+                const context = canvas.getContext('2d');
+                canvas.height = viewport.height;
+                canvas.width = viewport.width;
+                
+                await page.render({ canvasContext: context, viewport }).promise;
+                
+                const imageData = canvas.toDataURL('image/png');
+                displayChequeImage(imageData);
+            } catch (error) {
+                console.error('Error loading PDF:', error);
+                alert('Error loading PDF. Please try another file.');
+            }
+        }
+
+        // Handle image upload
+        function handleImageUpload(file) {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                displayChequeImage(e.target.result);
+            };
+            reader.readAsDataURL(file);
+        }
+
+        // Display cheque image
+        function displayChequeImage(imageData) {
+            currentChequeImage = imageData;
+            document.getElementById('chequeImage').src = imageData;
+            document.getElementById('chequeplaceholder').classList.add('hidden');
+            document.getElementById('chequePreview').classList.remove('hidden');
+            updateChequeFields();
+        }
+
+        // Select bank template
+        function selectBank(bankId) {
+            const bank = banks[bankId];
+            if (!bank) return;
+
+            // Remove previous selection
+            document.querySelectorAll('.bank-card').forEach(c => c.classList.remove('selected'));
+            event.target.closest('.bank-card').classList.add('selected');
+
+            // Generate SVG template
+            const svg = generateBankSVG(bank);
+            const blob = new Blob([svg], { type: 'image/svg+xml' });
+            const url = URL.createObjectURL(blob);
+            displayChequeImage(url);
+        }
+
+        // Generate bank SVG
+        function generateBankSVG(bank) {
+            return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 340" width="800" height="340">
+                <defs>
+                    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" style="stop-color:#fafafa"/>
+                        <stop offset="100%" style="stop-color:#f0f0f0"/>
+                    </linearGradient>
+                </defs>
+                <rect width="800" height="340" fill="url(#bg)" rx="4"/>
+                <rect x="2" y="2" width="796" height="336" fill="none" stroke="${bank.color}" stroke-width="2" rx="4"/>
+                <rect x="0" y="0" width="800" height="45" fill="${bank.color}" rx="4"/>
+                <rect x="0" y="22" width="800" height="23" fill="${bank.color}"/>
+                <text x="20" y="28" font-family="Arial" font-size="16" font-weight="bold" fill="white">${bank.name}</text>
+                <text x="400" y="70" font-family="Arial" font-size="12" fill="${bank.color}" text-anchor="middle" font-weight="bold">CHÈQUE BANCAIRE / شيك بنكي</text>
+                <text x="30" y="100" font-family="Arial" font-size="10" fill="#666">Lieu / المكان:</text>
+                <line x1="100" y1="102" x2="280" y2="102" stroke="#ccc" stroke-width="0.5"/>
+                <text x="550" y="100" font-family="Arial" font-size="10" fill="#666">Date / التاريخ:</text>
+                <line x1="610" y1="102" x2="770" y2="102" stroke="#ccc" stroke-width="0.5"/>
+                <text x="30" y="135" font-family="Arial" font-size="11" fill="#333">Payez contre ce chèque à / ادفعوا بموجب هذا الشيك لأمر:</text>
+                <line x1="30" y1="160" x2="620" y2="160" stroke="#ccc" stroke-width="0.5"/>
+                <rect x="640" y="120" width="140" height="45" fill="white" stroke="${bank.color}" stroke-width="1.5" rx="3"/>
+                <text x="650" y="135" font-family="Arial" font-size="9" fill="#999">DZD / دج</text>
+                <text x="30" y="190" font-family="Arial" font-size="10" fill="#666">La somme de / مبلغ وقدره:</text>
+                <line x1="30" y1="210" x2="770" y2="210" stroke="#ccc" stroke-width="0.5"/>
+                <line x1="30" y1="235" x2="770" y2="235" stroke="#ccc" stroke-width="0.5"/>
+                <text x="550" y="275" font-family="Arial" font-size="9" fill="#999">Signature / التوقيع</text>
+                <line x1="550" y1="300" x2="770" y2="300" stroke="#ccc" stroke-width="0.5"/>
+                <text x="30" y="320" font-family="Courier" font-size="9" fill="#999">⑈ 00000000 ⑈  0000000000 ⑆  0000</text>
+            </svg>`;
+        }
+
+        // Setup drag and drop for upload zone
+        function setupDragAndDrop() {
+            const zone = document.getElementById('uploadZone');
+            
+            ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+                zone.addEventListener(eventName, preventDefaults, false);
+            });
+            
+            function preventDefaults(e) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+            
+            ['dragenter', 'dragover'].forEach(eventName => {
+                zone.addEventListener(eventName, () => zone.classList.add('dragover'), false);
+            });
+            
+            ['dragleave', 'drop'].forEach(eventName => {
+                zone.addEventListener(eventName, () => zone.classList.remove('dragover'), false);
+            });
+            
+            zone.addEventListener('drop', function(e) {
+                const files = e.dataTransfer.files;
+                if (files.length) {
+                    document.getElementById('chequeFileInput').files = files;
+                    handleFileUpload({ target: { files } });
+                }
+            });
+        }
+
+        // Setup event listeners
+        function setupEventListeners() {
+            const formInputs = ['place', 'chequeDate', 'payTo', 'amount', 'amountWordsFr', 'amountWordsAr', 'chequeNumber'];
+            formInputs.forEach(id => {
+                const el = document.getElementById(id);
+                if (el) {
+                    el.addEventListener('input', updateChequeFields);
+                    el.addEventListener('change', updateChequeFields);
+                }
+            });
+
+            // Sync from cheque fields to form
+            document.querySelectorAll('.cheque-field').forEach(field => {
+                field.addEventListener('input', function() {
+                    const formId = this.dataset.field;
+                    const formEl = document.getElementById(formId);
+                    if (formEl) formEl.value = this.value;
+                });
+            });
+        }
+        
+        // Update crossing display
+        function updateCrossing() {
+            const crossingType = document.querySelector('input[name="crossing"]:checked').value;
+            const overlay = document.getElementById('crossingOverlay');
+            const crossingText = document.getElementById('crossingText');
+            const specialBankDiv = document.getElementById('specialBankDiv');
+            const rotationDiv = document.getElementById('rotationDiv');
+            
+            if (crossingType === 'none') {
+                overlay.classList.add('hidden');
+                specialBankDiv.classList.add('hidden');
+                rotationDiv.classList.add('hidden');
+            } else if (crossingType === 'general') {
+                overlay.classList.remove('hidden');
+                specialBankDiv.classList.add('hidden');
+                rotationDiv.classList.remove('hidden');
+                crossingText.textContent = '';
+            } else if (crossingType === 'special') {
+                overlay.classList.remove('hidden');
+                specialBankDiv.classList.remove('hidden');
+                rotationDiv.classList.remove('hidden');
+                const bankName = document.getElementById('specialBankName').value || 'BANK';
+                crossingText.textContent = bankName;
+            }
+        }
+        
+        // Update crossing rotation
+        function updateCrossingRotation() {
+            const rotation = document.getElementById('crossingRotation').value;
+            const overlay = document.getElementById('crossingOverlay');
+            document.getElementById('rotationValue').textContent = rotation;
+            overlay.style.transform = `rotate(${rotation}deg)`;
+        }
+
+        // Update cheque fields from form
+        function updateChequeFields() {
+            const place = document.getElementById('place').value;
+            const dateVal = document.getElementById('chequeDate').value;
+            const date = dateVal ? new Date(dateVal).toLocaleDateString('fr-FR') : '';
+            const payTo = document.getElementById('payTo').value;
+            const amount = parseFloat(document.getElementById('amount').value) || 0;
+            const chequeNumber = document.getElementById('chequeNumber').value;
+
+            document.getElementById('field_place').value = place;
+            document.getElementById('field_date').value = date;
+            document.getElementById('field_payTo').value = payTo;
+            document.getElementById('field_amount').value = amount > 0 ? amount.toLocaleString('fr-FR', { minimumFractionDigits: 2 }) : '';
+            document.getElementById('field_chequeNumber').value = chequeNumber;
+
+            const frWords = numberToFrench(amount);
+            const arWords = numberToArabic(amount);
+
+            document.getElementById('amountWordsFr').value = frWords;
+            document.getElementById('field_amountWordsFr').value = frWords;
+            
+            // Only update Arabic if enabled
+            if (document.getElementById('enableArabicAmount').checked) {
+                document.getElementById('amountWordsAr').value = arWords;
+                document.getElementById('field_amountWordsAr').value = arWords;
+            }
+        }
+
+        // Number to French words
+        function numberToFrench(num) {
+            if (num === 0) return '';
+            const ones = ['', 'un', 'deux', 'trois', 'quatre', 'cinq', 'six', 'sept', 'huit', 'neuf', 'dix', 'onze', 'douze', 'treize', 'quatorze', 'quinze', 'seize', 'dix-sept', 'dix-huit', 'dix-neuf'];
+            const tens = ['', '', 'vingt', 'trente', 'quarante', 'cinquante', 'soixante', 'soixante', 'quatre-vingt', 'quatre-vingt'];
+
+            function convert(n) {
+                if (n === 0) return '';
+                if (n < 20) return ones[n];
+                if (n < 100) {
+                    const t = Math.floor(n / 10), o = n % 10;
+                    if (t === 7 || t === 9) return tens[t] + '-' + ones[10 + o];
+                    if (o === 0) return tens[t] + (t === 8 ? 's' : '');
+                    if (o === 1 && t !== 8) return tens[t] + ' et un';
+                    return tens[t] + '-' + ones[o];
+                }
+                const h = Math.floor(n / 100), r = n % 100;
+                let res = h === 1 ? 'cent' : ones[h] + ' cent';
+                if (r === 0 && h > 1) res += 's';
+                else if (r > 0) res += ' ' + convert(r);
+                return res;
+            }
+
+            let d = Math.floor(num), c = Math.round((num - d) * 100), result = '';
+            if (d >= 1000000000) { 
+                const b = Math.floor(d / 1000000000);
+                result += convert(b) + ' milliard' + (b > 1 ? 's' : '') + ' '; 
+                d %= 1000000000; 
+            }
+            if (d >= 1000000) { 
+                const m = Math.floor(d / 1000000);
+                result += convert(m) + ' million' + (m > 1 ? 's' : '') + ' '; 
+                d %= 1000000; 
+            }
+            if (d >= 1000) { const th = Math.floor(d / 1000); result += (th === 1 ? '' : convert(th) + ' ') + 'mille '; d %= 1000; }
+            if (d > 0) result += convert(d);
+            result = (result.trim() || 'zéro') + ' dinars algériens';
+            if (c > 0) result += ' et ' + convert(c) + ' centimes';
+            return result.charAt(0).toUpperCase() + result.slice(1);
+        }
+
+        // Number to Arabic words
+        function numberToArabic(num) {
+            if (num === 0) return '';
+            const ones = ['', 'واحد', 'اثنان', 'ثلاثة', 'أربعة', 'خمسة', 'ستة', 'سبعة', 'ثمانية', 'تسعة', 'عشرة', 'أحد عشر', 'اثنا عشر', 'ثلاثة عشر', 'أربعة عشر', 'خمسة عشر', 'ستة عشر', 'سبعة عشر', 'ثمانية عشر', 'تسعة عشر'];
+            const tens = ['', '', 'عشرون', 'ثلاثون', 'أربعون', 'خمسون', 'ستون', 'سبعون', 'ثمانون', 'تسعون'];
+            const hundreds = ['', 'مائة', 'مائتان', 'ثلاثمائة', 'أربعمائة', 'خمسمائة', 'ستمائة', 'سبعمائة', 'ثمانمائة', 'تسعمائة'];
+
+            function convert(n) {
+                if (n === 0) return '';
+                if (n < 20) return ones[n];
+                if (n < 100) { const t = Math.floor(n / 10), o = n % 10; return o === 0 ? tens[t] : ones[o] + ' و' + tens[t]; }
+                const h = Math.floor(n / 100), r = n % 100;
+                return r === 0 ? hundreds[h] : hundreds[h] + ' و' + convert(r);
+            }
+
+            let d = Math.floor(num), c = Math.round((num - d) * 100), result = '';
+            if (d >= 1000000) { result += convert(Math.floor(d / 1000000)) + ' مليون '; d %= 1000000; }
+            if (d >= 1000) { const th = Math.floor(d / 1000); result += (th === 1 ? 'ألف' : th === 2 ? 'ألفان' : convert(th) + ' آلاف') + ' '; d %= 1000; }
+            if (d > 0) result += convert(d);
+            result = (result.trim() || 'صفر') + ' دينار جزائري';
+            if (c > 0) result += ' و' + convert(c) + ' سنتيم';
+            return result;
+        }
+
+        // Toggle position edit mode
+        function togglePositionMode() {
+            positionMode = !positionMode;
+            const btn = document.getElementById('positionModeBtn');
+            const fields = document.querySelectorAll('.cheque-field');
+            const crossingOverlay = document.getElementById('crossingOverlay');
+
+            if (positionMode) {
+                btn.textContent = '✓ Disable Edit Mode';
+                btn.classList.remove('bg-yellow-100', 'text-yellow-800');
+                btn.classList.add('bg-red-100', 'text-red-800');
+                fields.forEach(field => {
+                    field.classList.add('edit-mode');
+                    makeDraggable(field);
+                });
+                // Make crossing overlay draggable
+                crossingOverlay.classList.add('edit-mode');
+                makeDraggable(crossingOverlay);
+            } else {
+                btn.textContent = 'Enable Edit Mode';
+                btn.classList.add('bg-yellow-100', 'text-yellow-800');
+                btn.classList.remove('bg-red-100', 'text-red-800');
+                fields.forEach(field => {
+                    field.classList.remove('edit-mode');
+                    field.onmousedown = null;
+                });
+                // Remove draggable from crossing overlay
+                crossingOverlay.classList.remove('edit-mode');
+                crossingOverlay.onmousedown = null;
+            }
+        }
+
+        // Make field draggable
+        function makeDraggable(el) {
+            let startX, startY, startLeft, startTop;
+
+            el.onmousedown = function(e) {
+                if (!positionMode) return;
+                e.preventDefault();
+                startX = e.clientX;
+                startY = e.clientY;
+                startLeft = el.offsetLeft;
+                startTop = el.offsetTop;
+                document.onmousemove = drag;
+                document.onmouseup = stopDrag;
+            };
+
+            function drag(e) {
+                const parent = el.parentElement;
+                const dx = e.clientX - startX;
+                const dy = e.clientY - startY;
+                el.style.left = ((startLeft + dx) / parent.offsetWidth * 100) + '%';
+                el.style.top = ((startTop + dy) / parent.offsetHeight * 100) + '%';
+            }
+
+            function stopDrag() {
+                document.onmousemove = null;
+                document.onmouseup = null;
+                saveFieldPositions();
+            }
+        }
+
+        // Save field positions
+        function saveFieldPositions() {
+            const fields = document.querySelectorAll('.cheque-field');
+            fieldPositions = {};
+            fields.forEach(field => {
+                fieldPositions[field.id] = {
+                    top: field.style.top,
+                    left: field.style.left,
+                    right: field.style.right,
+                    width: field.style.width,
+                    height: field.style.height
+                };
+            });
+            // Save crossing overlay position and rotation
+            const crossingOverlay = document.getElementById('crossingOverlay');
+            const rotation = document.getElementById('crossingRotation').value;
+            fieldPositions['crossingOverlay'] = {
+                top: crossingOverlay.style.top,
+                left: crossingOverlay.style.left,
+                width: crossingOverlay.style.width,
+                height: crossingOverlay.style.height,
+                rotation: rotation
+            };
+        }
+
+        // Toggle field visibility
+        function toggleFieldVisibility(fieldName) {
+            const checkbox = document.getElementById(`show_${fieldName}`);
+            if (fieldName === 'crossing') {
+                const overlay = document.getElementById('crossingOverlay');
+                if (overlay) {
+                    overlay.style.visibility = checkbox.checked ? 'visible' : 'hidden';
+                }
+            } else {
+                const field = document.getElementById(`field_${fieldName}`);
+                if (field) {
+                    field.style.display = checkbox.checked ? 'block' : 'none';
+                }
+            }
+        }
+
+        // Zoom cheque
+        function zoomCheque(delta) {
+            currentZoom = Math.max(0.5, Math.min(2, currentZoom + delta));
+            document.getElementById('chequeContainer').style.transform = `scale(${currentZoom})`;
+            document.getElementById('zoomLevel').textContent = Math.round(currentZoom * 100) + '%';
+        }
+
+        // Save template
+        function saveChequeTemplate() {
+            if (!currentChequeImage) {
+                alert('Please upload a cheque first');
+                return;
+            }
+
+            const name = prompt('Enter template name / أدخل اسم القالب:', 'My Cheque Template');
+            if (!name) return;
+
+            saveFieldPositions();
+
+            const template = {
+                id: Date.now(),
+                name,
+                image: currentChequeImage,
+                positions: fieldPositions,
+                createdAt: new Date().toISOString()
+            };
+
+            savedTemplates.push(template);
+            localStorage.setItem('chequeTemplates', JSON.stringify(savedTemplates));
+            renderSavedTemplates();
+            alert('Template saved! / تم حفظ القالب');
+        }
+
+        // Render saved templates
+        function renderSavedTemplates() {
+            const container = document.getElementById('savedTemplatesList');
+            if (savedTemplates.length === 0) {
+                container.innerHTML = '<p class="text-center text-gray-500 py-8">No saved templates yet</p>';
+                return;
+            }
+
+            container.innerHTML = savedTemplates.map(t => `
+                <div class="saved-cheque-card bg-gray-50 rounded-lg p-3 flex items-center justify-between cursor-pointer hover:bg-emerald-50" onclick="loadTemplate(${t.id})">
+                    <div class="flex items-center space-x-3">
+                        <div class="w-16 h-10 bg-gray-200 rounded overflow-hidden">
+                            <img src="${t.image}" class="w-full h-full object-cover">
+                        </div>
+                        <div>
+                            <p class="font-medium text-sm text-gray-800">${t.name}</p>
+                            <p class="text-xs text-gray-500">${new Date(t.createdAt).toLocaleDateString()}</p>
+                        </div>
+                    </div>
+                    <button onclick="event.stopPropagation(); deleteTemplate(${t.id})" class="text-red-500 hover:text-red-700 p-1">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        // Load template
+        function loadTemplate(id) {
+            const template = savedTemplates.find(t => t.id === id);
+            if (!template) return;
+
+            displayChequeImage(template.image);
+
+            // Restore field positions
+            if (template.positions) {
+                Object.entries(template.positions).forEach(([fieldId, pos]) => {
+                    const field = document.getElementById(fieldId);
+                    if (field && pos) {
+                        if (pos.top) field.style.top = pos.top;
+                        if (pos.left) field.style.left = pos.left;
+                        if (pos.right) field.style.right = pos.right;
+                        if (pos.width) field.style.width = pos.width;
+                        if (pos.height) field.style.height = pos.height;
+                        // Restore rotation for crossing overlay
+                        if (fieldId === 'crossingOverlay' && pos.rotation !== undefined) {
+                            document.getElementById('crossingRotation').value = pos.rotation;
+                            document.getElementById('rotationValue').textContent = pos.rotation;
+                            field.style.transform = `rotate(${pos.rotation}deg)`;
+                        }
+                    }
+                });
+            }
+
+            switchTab('upload');
+        }
+
+        // Delete template
+        function deleteTemplate(id) {
+            if (!confirm('Delete this template? / حذف هذا القالب؟')) return;
+            savedTemplates = savedTemplates.filter(t => t.id !== id);
+            localStorage.setItem('chequeTemplates', JSON.stringify(savedTemplates));
+            renderSavedTemplates();
+        }
+
+        // Toggle Arabic amount visibility
+        function toggleArabicAmount() {
+            const enabled = document.getElementById('enableArabicAmount').checked;
+            const formField = document.getElementById('amountWordsAr');
+            const previewField = document.getElementById('field_amountWordsAr');
+            const checkbox = document.getElementById('show_amountWordsAr');
+            
+            if (enabled) {
+                formField.disabled = false;
+                formField.classList.remove('bg-gray-100', 'text-gray-400');
+                previewField.style.display = 'block';
+                checkbox.checked = true;
+                checkbox.disabled = false;
+            } else {
+                formField.disabled = true;
+                formField.classList.add('bg-gray-100', 'text-gray-400');
+                previewField.style.display = 'none';
+                checkbox.checked = false;
+                checkbox.disabled = true;
+            }
+        }
+
+        // Clear form
+        function clearForm() {
+            ['place', 'payTo', 'amount', 'amountWordsFr', 'amountWordsAr', 'chequeNumber', 'specialBankName'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.value = '';
+            });
+            document.getElementById('chequeDate').valueAsDate = new Date();
+            document.getElementById('crossing_none').checked = true;
+            document.getElementById('crossingRotation').value = 0;
+            document.getElementById('rotationValue').textContent = '0';
+            document.getElementById('crossingOverlay').style.transform = 'rotate(0deg)';
+            document.getElementById('enableArabicAmount').checked = true;
+            toggleArabicAmount();
+            updateCrossing();
+            updateChequeFields();
+        }
+
+        // Initialize
+        init();
+    </script>
+</body>
+</html>
